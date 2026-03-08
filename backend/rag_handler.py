@@ -68,7 +68,8 @@ def _extract_csv_from_text(text: str) -> dict:
 
 def answer_from_rag(query: str, selected_files: list[str] = [], plotting_intent: bool = False) -> dict:
     """Answers a question from documents, with an option to generate a forecast plot."""
-    data_dir = "/Users/dheeraj/Desktop/finalmp/data"
+    BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    data_dir = os.path.join(BASE_DIR, "data")
     if not selected_files:
         return {"error": "Please select at least one file to query."}
 

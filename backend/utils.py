@@ -8,22 +8,84 @@ import uuid
 import re
 
 def detect_plotting_intent(query: str) -> bool:
-    """Detects if the user's query contains keywords related to plotting or forecasting."""
-    plotting_keywords = ["forecast", "plot", "graph", "predict", "project", "trend", "visualize", "chart"]
-    return any(keyword in query.lower() for keyword in plotting_keywords)
+    """
+    Returns True only when the user explicitly wants a single plot/chart/forecast —
+    NOT when the query is a detailed analytical/calculation request.
+    """
+    q = query.lower()
+
+    # If the query is clearly asking for calculations/analysis → NOT a plot
+    analytical_overrides = [
+        "calculate", "what was", "what is the", "identify", "conduct",
+        "correlation", "moving average", "rsi", "relative strength",
+        "cumulative return", "ytd", "year-to-date", "percentage change",
+        "sharpe", "drawdown", "regression", "statistical", "compare stocks",
+        "performance metric", "volatility analysis", "risk analysis",
+    ]
+    if any(kw in q for kw in analytical_overrides):
+        return False
+
+    # Single-chart plotting triggers
+    plotting_keywords = [
+        "plot", "graph", "visualize", "bar chart", "pie chart",
+        "line chart", "scatter", "chart for", "plot for",
+        "forecast", "predict", "project",
+    ]
+    # "trend" alone should NOT trigger — only combined with explicit chart request
+    return any(kw in q for kw in plotting_keywords)
+
+def detect_dashboard_intent(query: str) -> bool:
+    """
+    Returns True when the user wants a multi-chart dashboard.
+
+    Triggers on:
+      - Explicit dashboard keywords ("dashboard", "overview", "full report"…)
+      - Broad visualization requests ("show me", "explore", "compare") that are NOT
+        asking for a single specific answer (no "what is", "top N", "total", etc.)
+    """
+    q = query.lower()
+
+    # ── Hard triggers ──────────────────────────────────────────────────────────
+    explicit_triggers = [
+        "dashboard", "overview", "full report", "all charts", "multiple charts",
+        "multi chart", "multi-chart", "summarize data", "data summary",
+        "visualize data", "analyse data", "analyze data", "give me insights",
+        "get insights", "explore data", "explore the data", "explore this",
+        "generate a dashboard", "create a dashboard", "show a dashboard",
+    ]
+    if any(kw in q for kw in explicit_triggers):
+        return True
+
+    # ── Soft triggers: broad exploration phrases ────────────────────────────────
+    exploratory = ["show me", "give me", "how is", "summarize", "breakdown",
+                   "break down", "explore", "compare", "visualize"]
+
+    # ── Single-answer escape hatch: user wants ONE specific fact/chart ─────────
+    single_answer = [
+        "forecast", "predict", "bar chart", "pie chart", "line chart",
+        "scatter", "plot for", "chart for", "what is", "what are",
+        "which", "how many", "total", "average", "mean", "median",
+        "max", "min", "top ", "bottom ", "list ", "count ", "sum ",
+    ]
+
+    has_exploratory  = any(ph in q for ph in exploratory)
+    has_single_focus = any(kw in q for kw in single_answer)
+
+    return has_exploratory and not has_single_focus
+
 
 def extract_forecast_period(query: str) -> int:
     """Extracts the forecast period in days from the user's query using regex."""
     print("--- Extracting forecast period using deterministic logic... ---")
     query = query.lower()
-    
+
     # Regex to find a number followed by a time unit
     match = re.search(r'(\d+)\s*(day|week|month|year)', query)
-    
+
     if match:
         num = int(match.group(1))
         unit = match.group(2)
-        
+
         if 'day' in unit:
             print(f"--- Found period: {num} days ---")
             return num
@@ -36,7 +98,7 @@ def extract_forecast_period(query: str) -> int:
         elif 'year' in unit:
             print(f"--- Found period: {num} years -> {num * 365} days ---")
             return num * 365
-            
+
     # Default if no period is found
     print("--- No specific period found. Defaulting to 365 days. ---")
     return 365
@@ -56,7 +118,7 @@ def generate_forecast_plot(df: pd.DataFrame, file_name: str, periods: int = 365)
     """Generates a forecast plot from a DataFrame and returns the image path and summary."""
     try:
         df.columns = df.columns.str.strip()
-        
+
         if 'ds' not in df.columns or 'y' not in df.columns:
             return {"error": "Required columns 'ds' and 'y' not found in the data."}
 
@@ -95,7 +157,7 @@ def generate_forecast_plot(df: pd.DataFrame, file_name: str, periods: int = 365)
     except Exception as e:
         summary = f"Could not generate a full forecast using Prophet due to data issues: {e}. Displaying available historical data only."
         print(f"--- Prophet forecasting failed: {e} ---")
-    
+
     # --- Plotting Logic (always attempt to plot available data) ---
     try:
         fig, ax = plt.subplots(figsize=(12, 6))
@@ -112,18 +174,19 @@ def generate_forecast_plot(df: pd.DataFrame, file_name: str, periods: int = 365)
             ax.set_xlabel("Date", fontsize=12)
             ax.set_ylabel("Value", fontsize=12)
             ax.legend()
-        
+
         plt.tight_layout()
 
         plot_filename = f"forecast_{uuid.uuid4()}.png"
-        temp_plot_dir = os.path.join("/Users/dheeraj/Desktop/finalmp", "temp_plots")
+        BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        temp_plot_dir = os.path.join(BASE_DIR, "temp_plots")
         plot_path_for_backend = os.path.join(temp_plot_dir, plot_filename)
-        
+
         os.makedirs(os.path.dirname(plot_path_for_backend), exist_ok=True)
-        
+
         plt.savefig(plot_path_for_backend, dpi=100, bbox_inches='tight')
         plt.close(fig)
-        
+
         if not os.path.exists(plot_path_for_backend):
             return {"error": "Failed to save plot image file."}
 

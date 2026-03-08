@@ -5,6 +5,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import os
 import uuid
+import re
 import io
 from PyPDF2 import PdfReader
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -40,6 +41,9 @@ def _extract_csv_from_text(text: str) -> str:
 def answer_from_forecast(query: str, file_path: str) -> dict:
     """Generates a forecast from a CSV or PDF file."""
     print(f"--- Forecasting requested for file: {file_path} ---")
+
+    BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    temp_plot_dir = os.path.join(BASE_DIR, "temp_plots")
 
     try:
         if file_path.endswith('.csv'):
@@ -85,14 +89,15 @@ def answer_from_forecast(query: str, file_path: str) -> dict:
     plt.xlabel("Date")
     plt.ylabel("Value")
 
-    # Save the plot to a unique file in the frontend's public directory
+    # Save the plot to a unique file in the temp_plots directory
     plot_filename = f"forecast_{uuid.uuid4()}.png"
-    plot_path_for_backend = os.path.join("/Users/dheeraj/Desktop/finalmp/frontend/public", plot_filename)
+    plot_path_for_backend = os.path.join(temp_plot_dir, plot_filename)
+    os.makedirs(temp_plot_dir, exist_ok=True)
     plt.savefig(plot_path_for_backend)
     plt.close(fig)
 
-    # The path accessible by the frontend is just the filename
-    plot_path_for_frontend = f"/{plot_filename}"
+    # The path accessible by the frontend
+    plot_path_for_frontend = f"/api/plots/{plot_filename}"
 
     # Generate a summary of the forecast
     summary = f"Forecast generated for the next 365 days. The model predicts a value of {forecast['yhat'].iloc[-1]:.2f} on {forecast['ds'].iloc[-1].strftime('%Y-%m-%d')}."
